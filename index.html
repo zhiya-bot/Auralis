@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auralis·声之息 - 联觉引擎版</title>
+    <style>
+        /* --- 配色方案 (浅色温馨质感) --- */
+        :root {
+            --line-base: rgba(141, 182, 84, 0.25);
+            --line-hover: #8DB654;
+            --text-main: #8DB654; 
+            --text-sub: rgba(141, 182, 84, 0.8); 
+            --accent: #FFBA18;
+            --hover-bg: rgba(141, 182, 84, 0.1);
+            --red-dot: #DB5B23; 
+            --danger: #DB5B23;
+        }
+        
+        body { 
+            margin: 0; overflow: hidden; background-color: #faf8f0;
+            font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; 
+            color: var(--text-main); user-select: none; font-weight: 400; 
+        }
+        canvas { display: block; position: absolute; top: 0; left: 0; z-index: 0; outline: none; cursor: crosshair; }
+
+        #system-loader {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #faf8f0; z-index: 9999; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; transition: opacity 0.8s;
+        }
+        .loader-text { font-size: 14px; letter-spacing: 2px; color: var(--text-main); margin-bottom: 20px; }
+        .loader-error { color: var(--danger); font-size: 14px; line-height: 1.8; text-align: center; display: none; }
+
+        svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+        .svg-solid { fill: currentColor; stroke: none; }
+
+        .hideable { transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        body.ui-hidden .hideable { opacity: 0; pointer-events: none; transform: scale(0.98); }
+        
+        .wireframe-box { background: rgba(250, 248, 240, 0.85); border: 1px solid var(--line-base); border-radius: 24px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 4px 20px rgba(141, 182, 84, 0.08); }
+        
+        .action-btn { padding: 10px 20px; border: 1px solid var(--line-base); border-radius: 20px; background: transparent; color: var(--text-main); font-size: 12px; cursor: pointer; transition: 0.3s; letter-spacing: 1px; }
+        .action-btn:hover { border-color: var(--text-main); background: var(--hover-bg); }
+
+        /* ========================================================= */
+        /* --- 三屏引导页样式 --- */
+        /* ========================================================= */
+        #intro-sequence {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 1000; overflow: hidden; background: #000;
+            transition: opacity 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .intro-page {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; pointer-events: none;
+            transition: opacity 1.2s ease;
+            display: flex; flex-direction: column; color: white;
+        }
+        .intro-page.active { opacity: 1; pointer-events: auto; }
+
+        .intro-logo { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); z-index: 10; }
+        .intro-logo img { width: 280px; height: auto; filter: brightness(0) invert(1); } 
+
+        .intro-content { position: absolute; top: 50%; left: 10%; transform: translateY(-50%); z-index: 10; max-width: 600px; }
+        .intro-sub { font-size: 14px; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 20px; opacity: 0.9; font-weight: 500; text-shadow: 0 2px 10px rgba(0,0,0,0.15); }
+        .intro-title { font-size: 4.5rem; font-family: "Times New Roman", Times, serif; margin: 0 0 30px 0; line-height: 1.1; text-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+        .intro-desc { font-size: 1.1rem; line-height: 1.8; opacity: 0.95; letter-spacing: 1px; text-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+
+        .intro-footer { position: absolute; bottom: 50px; left: 0; width: 100%; padding: 0 5%; box-sizing: border-box; display: flex; justify-content: space-between; align-items: flex-end; z-index: 10; }
+        .intro-indicators { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; align-items: center; bottom: 15px;}
+        .intro-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.4); transition: 0.5s; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .intro-dot.active { width: 24px; border-radius: 4px; background: white; }
+        
+        .intro-btn { padding: 16px 40px; font-size: 14px; letter-spacing: 2px; color: white; background: rgba(0,0,0,0.15); border: 1px solid rgba(255,255,255,0.5); border-radius: 30px; cursor: pointer; backdrop-filter: blur(10px); transition: all 0.4s ease; text-transform: uppercase; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .intro-btn:hover { background: white; color: #000; padding: 16px 50px; border-color: white;}
+        #btn-prev-intro { opacity: 0; pointer-events: none; }
+
+        .bg-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; overflow: hidden; }
+        .bg-blob { position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.9; animation: blobMove 20s infinite alternate linear; }
+        @keyframes blobMove { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(10vw, -10vh) scale(1.2); } 100% { transform: translate(-10vw, 10vh) scale(0.9); } }
+
+        #page-1 .bg-layer { background: #fce3ec; }
+        #page-1 .bg-blob:nth-child(1) { width: 70vw; height: 70vw; background: #ffa1b5; top: -20vh; left: -10vw; animation-duration: 25s; }
+        #page-1 .bg-blob:nth-child(2) { width: 60vw; height: 60vw; background: #a1c4fd; bottom: -20vh; right: -10vw; animation-duration: 20s; animation-direction: alternate-reverse; }
+
+        #page-2 .bg-layer { background: #d4fc79; }
+        #page-2 .bg-blob:nth-child(1) { width: 80vw; height: 80vw; background: #96e6a1; top: 10vh; left: -20vw; animation-duration: 22s; }
+        #page-2 .bg-blob:nth-child(2) { width: 70vw; height: 70vw; background: #4facfe; bottom: -10vh; right: 10vw; animation-duration: 18s; animation-direction: alternate-reverse; }
+
+        #page-3 .bg-layer { background: #7BA746; } 
+        #page-3 .bg-blob:nth-child(1) { width: 80vw; height: 80vw; background: #D4F07B; top: -20vh; right: -10vw; animation-duration: 26s; } 
+        #page-3 .bg-blob:nth-child(2) { width: 70vw; height: 70vw; background: #FBE577; bottom: -20vh; right: 10vw; animation-duration: 21s; animation-direction: alternate-reverse; }
+
+        /* ========================================================= */
+        /* --- 主界面 UI 样式 --- */
+        /* ========================================================= */
+        #brand-logo-main { position: absolute; top: 35px; left: 40px; height: 44px; display: flex; align-items: center; z-index: 20; }
+        #brand-logo-main img { width: 260px; height: auto; display: block; filter: invert(66%) sepia(35%) saturate(579%) hue-rotate(42deg) brightness(91%) contrast(87%); }
+
+        #btn-fullscreen { position: absolute; top: 35px; right: 40px; height: 44px; width: 44px; z-index: 20; border-radius: 50%; border: 1px solid var(--line-base); background: rgba(250, 248, 240, 0.5); backdrop-filter: blur(8px); cursor: pointer; color: var(--text-main); display: flex; align-items: center; justify-content: center; transition: 0.3s; }
+        #btn-fullscreen:hover { border-color: var(--text-main); transform: scale(1.05); background: var(--hover-bg); }
+
+        #nav-dock { position: absolute; top: 50%; right: 40px; transform: translateY(-50%); display: flex; flex-direction: column; gap: 16px; z-index: 30; transition: opacity 0.5s; }
+        body.ui-hidden #nav-dock { opacity: 0.2; } body.ui-hidden #nav-dock:hover { opacity: 1; }
+        .dock-btn { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line-base); background: rgba(250, 248, 240, 0.5); backdrop-filter: blur(8px); color: var(--text-main); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s ease; position: relative; }
+        .dock-btn svg { width: 20px; height: 20px; }
+        .dock-btn:hover, .dock-btn.active { color: #fff; border-color: var(--text-main); background: var(--text-main); }
+        .dock-btn::before { content: attr(data-tip); position: absolute; right: 60px; top: 50%; transform: translateY(-50%) translateX(10px); background: #fff; border: 1px solid var(--line-base); padding: 6px 14px; border-radius: 8px; font-size: 12px; letter-spacing: 2px; color: var(--text-main); white-space: nowrap; opacity: 0; pointer-events: none; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 2px 10px rgba(141, 182, 84, 0.1); }
+        .dock-btn:hover::before { opacity: 1; transform: translateY(-50%) translateX(0); }
+
+        #panels-container { position: absolute; top: 50%; right: 110px; transform: translateY(-50%); width: 360px; height: 68vh; min-height: 500px; z-index: 25; pointer-events: none; }
+        .side-panel { position: absolute; top: 0; right: 0; width: 100%; height: 100%; padding: 30px; box-sizing: border-box; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: translateX(30px); }
+        .side-panel.show { opacity: 1; transform: translateX(0); pointer-events: auto; }
+        .panel-title { font-size: 11px; letter-spacing: 3px; color: var(--text-sub); margin: 0 0 25px 0; text-transform: uppercase; font-weight: 600; border-left: 3px solid var(--text-main); padding-left: 10px; }
+
+        .upload-btn { display: block; width: 100%; padding: 14px 0; border-radius: 30px; border: 1px dashed var(--line-base); background: transparent; color: var(--text-main); font-size: 12px; text-align: center; cursor: pointer; transition: 0.3s; letter-spacing: 1px; }
+        .upload-btn:hover { border-color: var(--text-main); background: var(--hover-bg); }
+        .empty-text { text-align: center; font-size: 12px; color: var(--text-sub); margin-top: 50px; letter-spacing: 1px; line-height: 1.8;}
+        
+        #playlist { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex-grow: 1; padding-right: 5px; }
+        #playlist::-webkit-scrollbar { width: 2px; } #playlist::-webkit-scrollbar-thumb { background: var(--line-base); }
+        .track-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px; border-radius: 12px; font-size: 12px; color: var(--text-sub); cursor: pointer; transition: 0.2s; margin-bottom: 8px; border: 1px solid transparent; }
+        .track-item:hover { color: var(--text-main); border-color: var(--line-base); background: var(--hover-bg); }
+        .track-item.active { color: #fff; border-color: var(--text-main); background: var(--text-main); font-weight: 500; }
+        .track-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; margin-right: 10px; }
+        .delete-btn { opacity: 0; color: var(--text-sub); padding: 4px; transition: 0.2s; display: flex; }
+        .track-item:hover .delete-btn { opacity: 1; } .delete-btn:hover { color: var(--danger); transform: scale(1.2); }
+
+        .ctrl-row { margin-bottom: 25px; }
+        .ctrl-row label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-sub); margin-bottom: 12px; letter-spacing: 1px; }
+        input[type="range"] { -webkit-appearance: none; width: 100%; height: 2px; background: var(--line-base); outline: none; cursor: pointer; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text-main); transition: 0.2s; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); background: var(--accent); }
+        .reset-container { margin-top: auto; padding-top: 20px; border-top: 1px solid var(--line-base); display: flex; justify-content: center; }
+
+        .shape-area { overflow-y: auto; flex-grow: 1; padding-right: 5px; }
+        .shape-area::-webkit-scrollbar { width: 2px; } .shape-area::-webkit-scrollbar-thumb { background: var(--line-base); }
+        .shape-category { font-size: 11px; color: var(--text-main); letter-spacing: 2px; margin: 20px 0 10px 0; border-left: 3px solid var(--accent); padding-left: 8px; font-weight: 600;}
+        .shape-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .shape-btn { background: rgba(141, 182, 84, 0.05); border: 1px solid var(--line-base); color: var(--text-sub); padding: 10px; border-radius: 8px; font-size: 11px; cursor: pointer; transition: 0.2s; letter-spacing: 1px; }
+        .shape-btn:hover { color: var(--text-main); border-color: var(--text-main); background: var(--hover-bg); }
+        .shape-btn.active { color: #fff; background: var(--text-main); border-color: var(--text-main); font-weight: 500; box-shadow: 0 4px 12px rgba(141, 182, 84, 0.25);}
+        .auto-morph-toggle { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; background: rgba(141, 182, 84, 0.08); border: 1px solid var(--text-main); border-radius: 12px; margin-bottom: 15px; font-size: 12px; color: var(--text-main); cursor: pointer; font-weight: 500;}
+        .auto-morph-toggle.off { background: transparent; border-color: var(--line-base); color: var(--text-sub); font-weight: 400; }
+
+        #bottom-player { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: 600px; max-width: 95%; display: flex; flex-direction: column; align-items: center; z-index: 20; }
+        .track-row { display: flex; align-items: center; justify-content: center; width: 100%; margin-bottom: 8px; font-size: 14px; letter-spacing: 1.5px; font-weight: 500; }
+        .live-dot { color: var(--red-dot); font-size: 14px; margin-right: 10px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+        #track-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80%; }
+        .progress-row { width: 100%; display: flex; align-items: center; gap: 20px; margin-bottom: 10px; font-family: 'Courier New', Courier, monospace; font-size: 11px; color: var(--text-sub); }
+        .prog-container { flex-grow: 1; position: relative; height: 3px; background: var(--line-base); border-radius: 1.5px; }
+        #prog-fill { position: absolute; top: 0; left: 0; height: 100%; width: 0%; background: var(--text-main); border-radius: 1.5px; pointer-events: none; transition: width 0.1s linear;}
+        #prog-input { position: absolute; top: -6px; left: 0; width: 100%; height: 15px; -webkit-appearance: none; background: transparent; cursor: pointer; margin: 0; }
+        #prog-input::-webkit-slider-thumb { -webkit-appearance: none; width: 0; height: 0; }
+        .controls-row { display: flex; align-items: center; justify-content: center; width: 100%; position: relative; margin-top: 5px; }
+        .playback-btns { display: flex; align-items: center; gap: 30px; }
+        .circle-btn { background: rgba(250, 248, 240, 0.5); border: 1.5px solid var(--line-base); border-radius: 50%; color: var(--text-sub); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s ease; }
+        .circle-btn:hover { border-color: var(--text-main); background: var(--hover-bg); transform: scale(1.08); color: var(--text-main); box-shadow: 0 4px 12px rgba(141, 182, 84, 0.15); }
+        .circle-btn svg { width: 14px; height: 14px; }
+        .circle-btn.small { width: 40px; height: 40px; }
+        .circle-btn.large { width: 56px; height: 56px; border-color: var(--text-main); color: var(--text-main); }
+        .circle-btn.large:hover { background: var(--text-main); color: #fff; border-color: var(--text-main); }
+        .circle-btn.large svg { width: 20px; height: 20px; margin-left: 2px; }
+        .vol-area { position: absolute; right: 0; display: flex; align-items: center; gap: 10px; width: 100px; }
+        .vol-area svg { width: 16px; height: 16px; color: var(--text-sub);}
+
+        .vibe-indicator { display: flex; align-items: center; justify-content: space-between; background: rgba(141, 182, 84, 0.05); padding: 10px 15px; border-radius: 10px; margin-top: 20px; border: 1px solid var(--line-base); width: 80%; box-sizing: border-box;}
+        .vibe-bar-bg { flex-grow: 1; height: 4px; background: var(--line-base); border-radius: 2px; margin: 0 10px; position: relative; overflow: hidden;}
+        .vibe-bar-fill { position: absolute; left: 0; top: 0; height: 100%; width: 0%; background: var(--text-main); transition: width 0.1s linear, background-color 0.2s;}
+
+        .tut-panel-list { list-style: none; padding: 0; margin: 0; }
+        .tut-panel-list li { margin-bottom: 20px; font-size: 12px; color: var(--text-sub); line-height: 1.6; letter-spacing: 1px; display: flex; gap: 15px; }
+        .tut-panel-list .icon { font-size: 20px; display: flex; align-items: center; color: var(--text-main); }
+
+        /* 针对 HEX log 的自定义滚动条 */
+        #hex-log-container::-webkit-scrollbar { width: 4px; }
+        #hex-log-container::-webkit-scrollbar-thumb { background: var(--line-hover); border-radius: 2px;}
+        .quick-hex-btn:hover { background: var(--text-main) !important; color: #fff !important; }
+    </style>
+</head>
+<body>
+
+    <div id="system-loader">
+        <div class="loader-text" id="loader-status">正在生成联觉浮沉系统...</div>
+        <div class="loader-error" id="loader-error">❌ 核心渲染引擎加载失败！<br>请检查网络连接。</div>
+    </div>
+
+    <div id="intro-sequence">
+        <div class="intro-logo"><img src="logo.png" alt="Auralis Logo"></div>
+        <div class="intro-page active" id="page-1"><div class="bg-layer"><div class="bg-blob"></div><div class="bg-blob"></div></div><div class="intro-content"><div class="intro-sub">STEP 01 / 导入音乐</div><h1 class="intro-title">解析全频段旋律</h1><div class="intro-desc">点击侧边栏导入本地高质量音频文件，<br>算法引擎将自动提取并解析节奏、音高与氛围数据。</div></div></div>
+        <div class="intro-page" id="page-2"><div class="bg-layer"><div class="bg-blob"></div><div class="bg-blob"></div></div><div class="intro-content"><div class="intro-sub">STEP 02 / 触觉互联</div><h1 class="intro-title">将声音化为触感</h1><div class="intro-desc">开启蓝牙面板，连接兼容的手环或振动设备。<br>体验旋律低音脉冲与高音清脆在肌肤上的真实反馈。</div></div></div>
+        <div class="intro-page" id="page-3"><div class="bg-layer"><div class="bg-blob"></div><div class="bg-blob"></div></div><div class="intro-content"><div class="intro-sub">STEP 03 / 视觉漫游</div><h1 class="intro-title">沉浸式多维空间</h1><div class="intro-desc">自由切换基于数学拓扑构造的三维星云模型，<br>在画面中按住鼠标拖动，享受 360° 流动色彩的视听盛宴。</div></div></div>
+        <div class="intro-footer">
+            <div style="flex:1; display:flex; justify-content:flex-start;"><button class="intro-btn" id="btn-prev-intro">上一步</button></div>
+            <div class="intro-indicators"><div class="intro-dot active"></div><div class="intro-dot"></div><div class="intro-dot"></div></div>
+            <div style="flex:1; display:flex; justify-content:flex-end;"><button class="intro-btn" id="btn-next-intro">下一步</button></div>
+        </div>
+    </div>
+
+    <audio id="audio-engine"></audio>
+
+    <div id="ui-container">
+        
+        <div id="brand-logo-main" class="hideable"><img src="logo.png" alt="Auralis·声之息 Logo"></div>
+        
+        <button id="btn-fullscreen" class="hideable" title="全屏"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg></button>
+
+        <div id="nav-dock">
+            <button class="dock-btn" data-target="panel-list" data-tip="播放列表"><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg></button>
+            <button class="dock-btn" data-target="panel-ctrl" data-tip="视觉控制"><svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg></button>
+            <button class="dock-btn" data-target="panel-shape" data-tip="万象图形"><svg viewBox="0 0 24 24"><polygon points="12 2 22 8 22 16 12 22 2 16 2 8 12 2"></polygon></svg></button>
+            <button class="dock-btn" data-target="panel-bt" data-tip="触觉手环设置"><svg viewBox="0 0 24 24"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline></svg></button>
+            <button class="dock-btn" data-target="panel-tutorial" id="btn-dock-tutorial" data-tip="操作指引"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg></button>
+            <button class="dock-btn" id="btn-hide" data-tip="沉浸模式" style="margin-top: 8px;"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+        </div>
+
+        <div id="panels-container" class="hideable">
+            <div id="panel-list" class="wireframe-box side-panel"><div class="panel-title">MUSIC LIBRARY</div><label for="audio-upload" class="upload-btn" style="margin-bottom: 20px;">导入本地音乐</label><input type="file" id="audio-upload" accept="audio/*" multiple style="display:none;" /><ul id="playlist"><div class="empty-text">列表空空如也</div></ul></div>
+            <div id="panel-ctrl" class="wireframe-box side-panel"><div class="panel-title">ENGINE PARAMS</div><div style="flex-grow:1;"><div class="ctrl-row"><label><span>粒子直径倍率 (0.5x-3x)</span><span id="v-size">1.5x</span></label><input type="range" id="c-size" min="0.5" max="3.0" value="1.5" step="0.1"></div><div class="ctrl-row"><label><span>视听物理响应强度</span><span id="v-beat">80%</span></label><input type="range" id="c-beat" min="0" max="150" value="80" step="1"></div><div class="ctrl-row"><label><span>宇宙流转倍率</span><span id="v-speed">1.0x</span></label><input type="range" id="c-speed" min="0.1" max="3.0" value="1.0" step="0.1"></div><div class="ctrl-row" style="margin-top: 30px; text-align: center;"><span style="color:var(--text-main); font-size: 14px; font-weight: 500;" id="shape-name-display">星云球体</span></div></div><div class="reset-container"><button id="btn-reset" class="action-btn">恢复默认设置</button></div></div>
+            <div id="panel-shape" class="wireframe-box side-panel" style="padding-right: 15px;"><div class="panel-title">MORPHING SHAPES</div><div id="btn-auto-morph" class="auto-morph-toggle off"><span>自动随机流转形态</span><span style="font-size:12px;">已关闭</span></div><div class="shape-area"><div class="shape-category">纯粹几何</div><div class="shape-grid"><button class="shape-btn active" data-shape="geo_sphere">星云球体</button><button class="shape-btn" data-shape="geo_cube">悬浮立方体</button><button class="shape-btn" data-shape="geo_pyramid">三棱锥阵列</button></div><div class="shape-category">文化纹样</div><div class="shape-grid"><button class="shape-btn" data-shape="culture_baoxiang">立体宝相花</button></div><div class="shape-category">数学之美</div><div class="shape-grid"><button class="shape-btn" data-shape="math_lorenz">洛伦兹吸引子</button><button class="shape-btn" data-shape="math_mobius">莫比乌斯环</button><button class="shape-btn" data-shape="math_heart">笛卡尔心形</button><button class="shape-btn" data-shape="math_spiral">星系对数螺旋</button></div><div class="shape-category">基础音乐</div><div class="shape-grid"><button class="shape-btn" data-shape="note_single">单音符 ♪</button><button class="shape-btn" data-shape="note_double">双音符 ♫</button><button class="shape-btn" data-shape="inst_guitar">拨弦琴身</button></div><div class="shape-category">自然现象</div><div class="shape-grid"><button class="shape-btn" data-shape="nature_wave">数字海浪</button><button class="shape-btn" data-shape="nature_mountain">脉冲山脉</button></div></div></div>
+            
+            <div id="panel-bt" class="wireframe-box side-panel"><div class="panel-title">BLUETOOTH HAPTICS</div><div style="text-align: center; margin-top: 15px; display: flex; flex-direction: column; align-items: center;"><svg viewBox="0 0 24 24" style="width:40px;height:40px;margin-bottom:15px;color:var(--text-main);"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline></svg><div style="font-size: 12px; color: var(--text-sub); line-height: 1.6; margin-bottom: 25px;">连接外部穿戴设备<br>发送控制信号驱动物理反馈</div><div id="bt-status" style="font-size: 13px; color: var(--accent); margin-bottom: 20px; font-weight: 600;">等待连接...</div>
+                
+                <div style="display: flex; gap: 10px; width: 80%; margin-bottom: 10px;">
+                    <button id="btn-connect-bt" class="upload-btn" style="margin-bottom: 0; border-color: var(--text-main); color: var(--text-main); font-weight: 600; flex: 1; padding: 10px 0;">连接硬件手环</button>
+                    <button id="btn-simulate-bt" class="upload-btn" style="margin-bottom: 0; border-color: var(--accent); color: var(--accent); font-weight: 600; flex: 1; padding: 10px 0;">模拟联调测试</button>
+                </div>
+
+                <div class="vibe-indicator"><span id="vibe-mode-text" style="font-size: 11px; width: 45px; text-align: left; color: var(--text-sub);">状态</span><div class="vibe-bar-bg"><div class="vibe-bar-fill" id="vibe-bar-fill"></div></div><span id="vibe-val-text" style="font-size: 11px; width: 25px; text-align: right; color: var(--text-main);">0</span></div>
+                
+                <div style="margin-top: 15px; width: 80%; text-align: left; background: rgba(141, 182, 84, 0.05); border: 1px solid var(--line-base); border-radius: 10px; padding: 10px; box-sizing: border-box;">
+                    <div style="font-size: 11px; color: var(--text-main); letter-spacing: 1px; margin-bottom: 8px;">
+                        <svg viewBox="0 0 24 24" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>触觉同步监控 (1-127 高对比算法)
+                    </div>
+                    <canvas id="amp-canvas" width="200" height="50" style="width: 100%; height: 50px; display: block; border-bottom: 1px solid rgba(141, 182, 84, 0.2);"></canvas>
+                    <div style="display: flex; justify-content: space-between; margin-top: 5px; font-size: 10px; color: var(--text-sub); font-family: 'Courier New', Courier, monospace;">
+                        <span>MIN</span>
+                        <span id="amp-monitor-val" style="color: var(--accent); font-weight: bold; font-size: 12px;">0</span>
+                        <span>MAX</span>
+                    </div>
+                </div>
+
+                <div style="margin-top: 15px; width: 80%; text-align: left; background: rgba(0, 0, 0, 0.05); border: 1px solid var(--line-base); border-radius: 10px; padding: 10px; box-sizing: border-box;">
+                    <div style="font-size: 11px; color: var(--text-main); letter-spacing: 1px; margin-bottom: 5px; display:flex; justify-content:space-between; align-items:center;">
+                        <span><svg viewBox="0 0 24 24" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>HEX 状态机全景监控</span>
+                        <span id="btn-clear-log" style="cursor:pointer; opacity:0.6; font-size:10px;">清空</span>
+                    </div>
+                    <div id="hex-log-container" style="font-family: 'Courier New', Courier, monospace; font-size: 10px; color: var(--text-sub); height: 160px; overflow-y: auto; line-height: 1.6; word-break: normal; display: flex; flex-direction: column;">
+                        <div style="opacity: 0.5;">未开启。点击 [模拟联调] 并播放音乐测试...</div>
+                    </div>
+                    
+                    <div id="manual-serial-area" style="display:none; flex-direction:column; border-top: 1px solid rgba(141,182,84,0.2); padding-top: 8px; margin-top: 8px;">
+                        <div style="display: flex; gap: 5px; align-items: center;">
+                            <input type="text" id="manual-hex-input" placeholder="支持粘包(AA55020500FFAA55020501FF)" style="flex:1; background: transparent; border: 1px solid rgba(141, 182, 84, 0.3); color: var(--text-sub); padding: 5px; font-size: 10px; border-radius: 4px; outline: none; font-family: monospace;">
+                            <button id="btn-send-hex" class="action-btn" style="padding: 5px 10px; font-size: 10px; border-radius: 4px;">发送</button>
+                        </div>
+                        <div style="margin-top: 5px; display: flex; gap: 4px; flex-wrap: wrap;">
+                            <button class="action-btn quick-hex-btn" data-hex="AA 55 02 05 01 FF" style="padding: 4px 6px; font-size: 9px; border-radius: 4px; background:rgba(141,182,84,0.1);">要数据(05 01)</button>
+                            <button class="action-btn quick-hex-btn" data-hex="AA 55 02 05 00 FF" style="padding: 4px 6px; font-size: 9px; border-radius: 4px; background:rgba(141,182,84,0.1);">已收到(05 00)</button>
+                            <button class="action-btn quick-hex-btn" data-hex="AA 55 02 06 00 FF" style="padding: 4px 6px; font-size: 9px; border-radius: 4px; border-color:var(--accent); color:var(--accent);">起播(06 00)</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div></div>
+            
+            <div id="panel-tutorial" class="wireframe-box side-panel">
+                <div class="panel-title">OPERATION GUIDE</div>
+                <ul class="tut-panel-list" style="margin-top: 20px;">
+                    <li><div class="icon">🎵</div><div><b>导入音乐</b><br>点击播放列表栏，导入或播放内置的高质量音频文件。</div></li>
+                    <li><div class="icon">⚡</div><div><b>触觉互联</b><br>在蓝牙面板连接兼容手环，体验全频段震动反馈。</div></li>
+                    <li><div class="icon">🌌</div><div><b>视觉漫游</b><br>鼠标左键按住画面即可自由 360° 旋转观看模型。</div></li>
+                    <li><div class="icon">👁️‍🗨️</div><div><b>沉浸模式</b><br>点击右下角按钮隐藏所有 UI，点击画面任意处恢复。</div></li>
+                </ul>
+                <button class="upload-btn" onclick="document.getElementById('btn-hide').click();" style="margin-top: auto;">立即进入沉浸模式</button>
+            </div>
+        </div>
+
+        <div id="bottom-player" class="hideable">
+            <div class="track-row"><span class="live-dot">●</span><span id="track-title">Auralis - 尚未连接音频</span></div>
+            <div class="progress-row"><span id="t-curr">00:00</span><div class="prog-container"><div id="prog-fill"></div><input type="range" id="prog-input" min="0" max="100" value="0" step="0.1"></div><span id="t-total">00:00</span></div>
+            <div class="controls-row">
+                <div class="playback-btns">
+                    <button class="circle-btn small" id="btn-prev"><svg class="svg-solid" viewBox="0 0 24 24"><polygon points="17,5 17,19 7,12"></polygon><rect x="5" y="5" width="2" height="14"></rect></svg></button>
+                    <button class="circle-btn large" id="btn-play"><svg id="icon-play-state" class="svg-solid" viewBox="0 0 24 24"><polygon points="7,5 20,12 7,19"></polygon></svg></button>
+                    <button class="circle-btn small" id="btn-next"><svg class="svg-solid" viewBox="0 0 24 24"><polygon points="7,5 7,19 17,12"></polygon><rect x="17" y="5" width="2" height="14"></rect></svg></button>
+                </div>
+                <div class="vol-area"><svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg><input type="range" id="v-bar" min="0" max="1" step="0.01" value="0.8"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+
+    <script>
+        // === 核心视觉变量 ===
+        let currentPaletteIndex = 0; let nextPaletteIndex = 1; let paletteLerpFactor = 0;
+        let lastPaletteChangeTime = 0; let connectionPulseAnim = 0; let currentShapeY = 0; 
+        let diffusionPalettes = []; let warmPalettes = []; let coolPalettes = []; let allPalettes = [];
+        let colorFlowTime = 0; let globalPitchHue = 0; 
+
+        // === 振幅与蓝牙/模拟变量 ===
+        let ampCanvas, ampCtx, ampMonitorVal;
+        let ampHistory = new Array(40).fill(0);
+        
+        let hexLogContainer = null;
+        let bleDevice = null; 
+        let vibeCharacteristic = null;
+        let isSimulated = false; 
+        
+        // 核心装填状态机变量
+        let fullTrackAmplitudes = new Uint8Array(0); 
+        let hapticSendIndex = 0;                     
+        let isPrefilling = false;                    
+        let prefillPacketsSent = 0;                  
+        const REQUIRED_PREFILL_PACKETS = 2;          // 必须装填满 2 个大包
+
+        // =========================================================================
+        // 【第一步：封包与日志解析】
+        // =========================================================================
+
+        function buildHexPacket(cmd, paramsArray) {
+            const length = 1 + paramsArray.length; 
+            let packet = new Uint8Array(4 + paramsArray.length + 1);
+            packet[0] = 0xAA;
+            packet[1] = 0x55;
+            packet[2] = length & 0xFF;
+            packet[3] = cmd & 0xFF;
+            for (let i = 0; i < paramsArray.length; i++) {
+                packet[4 + i] = paramsArray[i] & 0xFF;
+            }
+            packet[packet.length - 1] = 0xFF; // 强行封尾 FF
+            return packet;
+        }
+
+        function parseHexString(str) {
+            let clean = str.replace(/0x/gi, '').replace(/\s+/g, '');
+            if (clean.length % 2 !== 0) return null;
+            let arr = new Uint8Array(clean.length / 2);
+            for (let i = 0; i < clean.length; i += 2) {
+                arr[i / 2] = parseInt(clean.substring(i, i + 2), 16);
+            }
+            return arr;
+        }
+
+        function logHex(packet, isRx = false) {
+            if (!hexLogContainer) return;
+            if (hexLogContainer.children.length === 1 && hexLogContainer.children[0].style.opacity === "0.5") {
+                hexLogContainer.innerHTML = '';
+            }
+            
+            let logLine = document.createElement('div');
+            logLine.style.marginBottom = "6px";
+            logLine.style.paddingBottom = "6px";
+            logLine.style.borderBottom = "1px dashed rgba(141,182,84,0.15)";
+            logLine.style.lineHeight = "1.4"; 
+            
+            let prefix = isRx ? '<span style="color:var(--accent); font-weight:bold;">RX (MCU): </span>' : '<span style="color:var(--text-main); font-weight:bold;">TX (App): </span>';
+            let headerHex = Array.from(packet.slice(0, 4)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+            
+            let dataHex = "";
+            if (packet.length > 30) {
+                let head = Array.from(packet.slice(4, 14)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+                let tail = Array.from(packet.slice(packet.length - 11, packet.length - 1)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+                dataHex = `${head} ...<span style="opacity:0.5">(${packet.length - 5} bytes payload)</span>... ${tail}`;
+            } else {
+                dataHex = Array.from(packet.slice(4, packet.length - 1)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+            }
+            
+            let csHex = packet[packet.length - 1] ? packet[packet.length - 1].toString(16).padStart(2, '0').toUpperCase() : "??";
+            logLine.innerHTML = `${prefix} <span style="color:#A1C4FD;">${headerHex}</span> ` + `<span style="color:var(--text-sub);">${dataHex}</span> ` + `<span style="color:#DB5B23;">${csHex}</span>`;
+            
+            hexLogContainer.insertBefore(logLine, hexLogContainer.firstChild);
+            if (hexLogContainer.children.length > 20) hexLogContainer.removeChild(hexLogContainer.lastChild);
+        }
+
+        function sendBleCmd(cmd, paramsArray = []) {
+            let finalParams = paramsArray;
+            // 【保护机制】：向单片机发大包时，不够 250 也坚决补 0 到 250，防单片机越界崩溃
+            if (cmd === 0x05 && paramsArray.length >= 1 && paramsArray.length < 250) {
+                finalParams = new Array(250).fill(0x00);
+                for(let i=0; i<paramsArray.length; i++) finalParams[i] = paramsArray[i];
+            }
+
+            let packet = buildHexPacket(cmd, finalParams);
+            logHex(packet, false); // 记录发出的 TX
+
+            if (vibeCharacteristic) {
+                try {
+                    if (vibeCharacteristic.properties.writeWithoutResponse) vibeCharacteristic.writeValueWithoutResponse(packet).catch(()=>{});
+                    else vibeCharacteristic.writeValue(packet).catch(()=>{});
+                } catch(e) {}
+            }
+        }
+            const vibeModeText = document.getElementById('vibe-mode-text'); const vibeValText = document.getElementById('vibe-val-text'); const vibeBarFill = document.getElementById('vibe-bar-fill');
+            const BT_SERVICE_UUID = 0xffe0; const BT_CHARACTERISTIC_UUID = 0xffe1; 
+            
+            const btnConnectBT = document.getElementById('btn-connect-bt'); 
+            const btnSimulateBT = document.getElementById('btn-simulate-bt');
+            const btStatusEl = document.getElementById('bt-status');
+    function updateVibeMonitor(mode, intensity) {
+                    vibeModeText.textContent = mode; vibeValText.textContent = intensity; vibeBarFill.style.width = `100%`;
+                    if(mode === "RUN") { vibeModeText.style.color = 'var(--accent)'; vibeBarFill.style.backgroundColor = 'var(--accent)'; }
+                    else if (mode === "SYNC") { vibeModeText.style.color = '#DB5B23'; vibeBarFill.style.backgroundColor = '#DB5B23'; }
+                    else { vibeModeText.style.color = 'var(--text-sub)'; vibeBarFill.style.backgroundColor = 'rgba(14, 42, 71, 0.1)'; vibeBarFill.style.width = `0%`; }
+                }
+
+        // ==========================================
+        // 【第二步：核心状态机流转 (完全由MCU指令驱动)】
+        // ==========================================
+        function processStateCommand(cmd, param0) {
+             console.log(`处理 MCU 指令: ${cmd.toString(16).padStart(2,'0')} ${param0 !== null ? param0.toString(16).padStart(2,'0') : ''}`);
+            if (cmd === 0x04 && param0 === 0x01) {
+                console.log("MCU 忙碌, 延时重试..."); setTimeout(() => sendBleCmd(0x04, [0x00]), 500);
+            }
+            else if (cmd === 0x05 && param0 === 0x01) {
+                // 【MCU 索要数据】 -> 切割最高 250 字节的发给它
+                let chunkSize = Math.min(250, fullTrackAmplitudes.length - hapticSendIndex);
+                console.log(`MCU 请求数据，当前索引 ${hapticSendIndex}，剩余数据 ${fullTrackAmplitudes.length - hapticSendIndex} 字节，准备发送 ${chunkSize} 字节`);
+                if (chunkSize > 0) {
+                    let chunk = Array.from(fullTrackAmplitudes.slice(hapticSendIndex, hapticSendIndex + chunkSize));
+                    sendBleCmd(0x05, chunk);
+                    hapticSendIndex += chunkSize;
+                } else {
+                      console.log("stop");
+                    sendBleCmd(0x06, [0x01]); // 传完了
+                }
+            }
+            else if (cmd === 0x05 && param0 === 0x00) {
+                // 【MCU 确认收到大包】 -> 判断预装填进度
+                if (isPrefilling) {
+                    prefillPacketsSent++;
+                    updateVibeMonitor("SYNC", `${prefillPacketsSent}/2`);
+                    // ★ 收到两次 05 00，说明单片机吃了 2 个包，下发起播申请！
+                    if (prefillPacketsSent >= REQUIRED_PREFILL_PACKETS) {
+                        isPrefilling = false;
+                        console.log("预装填完成，发送起播指令...");
+                        sendBleCmd(0x06, [0x00]); 
+                    }
+                }
+            }
+            else if (cmd === 0x06 && param0 === 0x02) {
+                updateVibeMonitor("SYNC", "等待 MCU...");
+            }
+            else if (cmd === 0x06 && param0 === 0x00) {
+                // 【MCU 确认起播】 -> 网页音乐在此刻同步炸响！
+                isPrefilling = false;
+                const audio = document.getElementById('audio-engine');
+                if (audio.paused) {
+                    audio.muted = false; 
+                    // 对齐一下因为装填消耗掉的时间，保证绝对同步
+                    //audio.currentTime = hapticSendIndex / 125; 
+                    let p = audio.play();
+                    if (p !== undefined) p.catch(e => console.warn(e)); 
+                    document.getElementById('icon-play-state').innerHTML = '<rect x="6" y="5" width="4" height="14"></rect><rect x="14" y="5" width="4" height="14"></rect>';
+                    updateVibeMonitor("RUN", " ");
+                }
+            }else if(cmd === 0x06 && param0 === 0x01) {
+                // 【MCU 传完了】 -> 结束振动，重置状态机
+                updateVibeMonitor("SYNC", "完成");
+                
+            
+                //如果音频已经播放完了，清空振动数据和状态，准备下一首歌
+                // const audio = document.getElementById('audio-engine');
+                // audio.pause(); audio.currentTime = 0; hapticSendIndex = 0;
+                // document.getElementById('icon-play-state').innerHTML = '<polygon points="7,5 20,12 7,19"></polygon>';
+
+               
+            }
+        }
+
+        // ==========================================
+        // 【第三步：持久化水池 - 防粘包/碎包解析器】
+        // ==========================================
+        let rxBuffer = new Uint8Array(0); // 持久化水池，专治串口碎包
+
+        function handleNotifications(eventOrData, rawData = null) {
+            let incoming = rawData ? rawData : new Uint8Array(eventOrData.target.value.buffer);
+            
+            // 每次不管进来多碎的包，都先倒进水池里
+            let newBuffer = new Uint8Array(rxBuffer.length + incoming.length);
+            newBuffer.set(rxBuffer, 0);
+            newBuffer.set(incoming, rxBuffer.length);
+            rxBuffer = newBuffer;
+
+            // 打印本次新收到的碎片/粘包，仅供你调试参考
+            logHex(incoming, true); 
+
+            let offset = 0;
+            // 当水池里剩下的水足够一个最小包长 (头2 + 长1 + 指令1 + 尾1 = 5)
+            while (offset <= rxBuffer.length - 5) {
+                // 找包头 AA 55
+                if (rxBuffer[offset] === 0xAA && rxBuffer[offset+1] === 0x55) {
+                    let len = rxBuffer[offset+2];
+                    let expectedLength = len + 4; // 计算这个包宣称的完整长度
+
+                    // 如果当前包被完全包容在水池里（没断截）
+                    if (offset + expectedLength <= rxBuffer.length) {
+                        // 验证这截数据的末尾是不是 FF
+                        if (rxBuffer[offset + expectedLength - 1] === 0xFF) {
+                            let cmd = rxBuffer[offset+3];
+                            let param0 = len > 1 ? rxBuffer[offset+4] : null;
+                            processStateCommand(cmd, param0); // 交给状态机
+                        } else {
+                            console.warn("帧尾错误，忽略该坏包");
+                        }
+                        // ★ 核心：无论对错，指针跳过这整个包的长度，准备在 while 里切下一个粘着的包
+                        offset += expectedLength;
+                    } else {
+                        break; // 包的下半截还没从蓝牙发过来，跳出循环，把这些数据留在水池里等下一波
+                    }
+                } else {
+                    offset++; // 没找到包头，废弃 1 字节，继续往后找
+                }
+            }
+
+            // 把已经切片拿走的数据删掉，保留还没凑齐的半截残包
+            rxBuffer = rxBuffer.slice(offset);
+        }
+
+        // ==========================================
+        // 离线音频数据提取 (高对比度增强算法)
+        // ==========================================
+        async function processTrackOffline(url) {
+            try {
+                const response = await fetch(url);
+                const arrayBuffer = await response.arrayBuffer();
+                const offlineCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const audioBuffer = await offlineCtx.decodeAudioData(arrayBuffer);
+                
+                const channelData = audioBuffer.getChannelData(0);
+                const sampleRate = audioBuffer.sampleRate;
+                const samplesPerInterval = Math.floor(sampleRate / 125); 
+                
+                const numChunks = Math.floor(channelData.length / samplesPerInterval);
+                fullTrackAmplitudes = new Uint8Array(numChunks);
+                
+                for(let i = 0; i < numChunks; i++) {
+                    let start = i * samplesPerInterval; let sum = 0;
+                    for(let j = 0; j < samplesPerInterval; j++) { sum += Math.abs(channelData[start + j]); }
+                    let avg = sum / samplesPerInterval;
+                    
+                    let target = Math.pow(avg * 5.0, 1.5) * 127; 
+                    fullTrackAmplitudes[i] = Math.floor(Math.min(127, Math.max(1, target)));
+                }
+            } catch(e) {}
+        }
+
+        // ==========================================
+        // 初始化流程与 UI 绑定
+        // ==========================================
+
+        if (typeof THREE === 'undefined') {
+            document.getElementById('loader-status').style.display = 'none';
+            document.getElementById('loader-error').style.display = 'block';
+        } else {
+            initApplication();
+            const loader = document.getElementById('system-loader');
+            loader.style.opacity = '0'; setTimeout(() => { loader.style.display = 'none'; initIntroSequence(); }, 800);
+        }
+
+        function initIntroSequence() {
+            let currentIntroPage = 1;
+            const btnNext = document.getElementById('btn-next-intro'); const btnPrev = document.getElementById('btn-prev-intro');
+            const dots = document.querySelectorAll('.intro-dot'); const pages = document.querySelectorAll('.intro-page');
+            const introSequence = document.getElementById('intro-sequence');
+            function updateUI() {
+                if (currentIntroPage === 1) { btnPrev.style.opacity = '0'; btnPrev.style.pointerEvents = 'none'; } 
+                else { btnPrev.style.opacity = '1'; btnPrev.style.pointerEvents = 'auto'; }
+                if (currentIntroPage === 3) { btnNext.textContent = "进入主页"; btnNext.style.background = "white"; btnNext.style.color = "black"; } 
+                else { btnNext.textContent = "下一步"; btnNext.style.background = "rgba(255,255,255,0.15)"; btnNext.style.color = "white"; }
+            }
+            btnNext.addEventListener('click', () => {
+                if (currentIntroPage < 3) {
+                    pages[currentIntroPage - 1].classList.remove('active'); dots[currentIntroPage - 1].classList.remove('active');
+                    currentIntroPage++; pages[currentIntroPage - 1].classList.add('active'); dots[currentIntroPage - 1].classList.add('active'); updateUI();
+                } else { introSequence.style.opacity = '0'; setTimeout(() => { introSequence.style.display = 'none'; }, 1200); }
+            });
+            btnPrev.addEventListener('click', () => {
+                if (currentIntroPage > 1) {
+                    pages[currentIntroPage - 1].classList.remove('active'); dots[currentIntroPage - 1].classList.remove('active');
+                    currentIntroPage--; pages[currentIntroPage - 1].classList.add('active'); dots[currentIntroPage - 1].classList.add('active'); updateUI();
+                }
+            });
+        }
+
+        function initApplication() {
+            ampCanvas = document.getElementById('amp-canvas'); if(ampCanvas) ampCtx = ampCanvas.getContext('2d');
+            ampMonitorVal = document.getElementById('amp-monitor-val');
+            hexLogContainer = document.getElementById('hex-log-container'); 
+
+            document.getElementById('btn-clear-log').addEventListener('click', () => {
+                if(hexLogContainer) hexLogContainer.innerHTML = '<div style="opacity: 0.5;">已清空，等待数据...</div>';
+            });
+            
+            // 手动发送串口 HEX
+            document.getElementById('btn-send-hex').addEventListener('click', () => {
+                let val = document.getElementById('manual-hex-input').value;
+                let packet = parseHexString(val);
+                if(packet) {
+                    handleNotifications(null, packet); // 走统一入口，直接喂给水池
+                } else {
+                    alert("HEX 格式错误！");
+                }
+            });
+            
+            // 快捷发送按钮
+            document.querySelectorAll('.quick-hex-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    let hex = e.target.dataset.hex;
+                    document.getElementById('manual-hex-input').value = hex;
+                    document.getElementById('btn-send-hex').click();
+                });
+            });
+
+            diffusionPalettes = [
+                ['#ED638D', '#FFB3C9', '#FFE5F4', '#F0BDC6'], ['#B9C978', '#E7E4AF', '#E9F2E9', '#D4E1CC'], 
+                ['#8B98E3', '#C9C9EA', '#F9E2EB', '#F5C8E7'], ['#EF8EC5', '#C9C1FF', '#FEE1A7', '#FFAE65'], 
+                ['#7A9AB5', '#EFE3B6', '#F0D2B5', '#ECB855'], ['#8BCED8', '#FEC2DC', '#F7E4EE', '#FEA0BF'], 
+                ['#FC6591', '#F9C9C9', '#ABE0DC', '#FEE6CD'], ['#EED6FB', '#F6EBFA', '#F3EEF1', '#FEDDE6'], 
+                ['#F7C6C6', '#C3D774', '#F5FFCD', '#F7E0E5']  
+            ].map(palette => palette.map(hex => new THREE.Color(hex)));
+            warmPalettes = [0, 3, 6, 8]; coolPalettes = [1, 2, 5, 7]; allPalettes = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+            const dockBtns=document.querySelectorAll('.dock-btn[data-target]'), sidePanels=document.querySelectorAll('.side-panel');
+            dockBtns.forEach(btn=>{btn.addEventListener('click',(e)=>{e.stopPropagation();document.body.classList.remove('ui-hidden');const targetId=btn.dataset.target;const isActive=btn.classList.contains('active');dockBtns.forEach(b=>b.classList.remove('active'));sidePanels.forEach(p=>p.classList.remove('show'));if(!isActive){btn.classList.add('active');document.getElementById(targetId).classList.add('show');}});});
+            document.getElementById('btn-hide').addEventListener('click',(e)=>{e.stopPropagation();document.body.classList.add('ui-hidden');dockBtns.forEach(b=>b.classList.remove('active'));sidePanels.forEach(p=>p.classList.remove('show'));});
+            document.getElementById('btn-fullscreen').addEventListener('click', ()=>{!document.fullscreenElement?document.documentElement.requestFullscreen():document.exitFullscreen?document.exitFullscreen():null;});
+            document.querySelectorAll('.wireframe-box, .dock-btn, #bottom-player, #brand-logo-main, #btn-fullscreen').forEach(el=>el.addEventListener('click',e=>e.stopPropagation()));
+
+            const defaultCtrl={size:1.5,beat:0.8,speed:1.0}, ctrlData={...defaultCtrl};
+            const elCSize=document.getElementById('c-size'),elVSize=document.getElementById('v-size'),elCBeat=document.getElementById('c-beat'),elVBeat=document.getElementById('v-beat'),elCSpeed=document.getElementById('c-speed'),elVSpeed=document.getElementById('v-speed');
+            function updateCtrlUI(){elCSize.value=ctrlData.size;elVSize.textContent=ctrlData.size.toFixed(1)+'x';elCBeat.value=ctrlData.beat*100;elVBeat.textContent=(ctrlData.beat*100).toFixed(0)+'%';elCSpeed.value=ctrlData.speed;elVSpeed.textContent=ctrlData.speed.toFixed(1)+'x';}
+            document.getElementById('btn-reset').addEventListener('click',()=>{Object.assign(ctrlData,defaultCtrl);updateCtrlUI();});
+            elCSize.addEventListener('input',e=>{ctrlData.size=parseFloat(e.target.value);elVSize.textContent=ctrlData.size.toFixed(1)+'x';});
+            elCBeat.addEventListener('input',e=>{ctrlData.beat=parseFloat(e.target.value)/100;elVBeat.textContent=e.target.value+'%';});
+            elCSpeed.addEventListener('input',e=>{ctrlData.speed=parseFloat(e.target.value);elVSpeed.textContent=ctrlData.speed.toFixed(1)+'x';});
+
+            const audio=document.getElementById('audio-engine'), trackTitle=document.getElementById('track-title'), progInput=document.getElementById('prog-input'), progFill=document.getElementById('prog-fill'), tCurr=document.getElementById('t-curr'), tTotal=document.getElementById('t-total'), btnPlay=document.getElementById('btn-play'), iconPlayState=document.getElementById('icon-play-state'), vBar=document.getElementById('v-bar'), playlistUI=document.getElementById('playlist');
+            const svgPlay='<polygon points="7,5 20,12 7,19"></polygon>', svgPause='<rect x="6" y="5" width="4" height="14"></rect><rect x="14" y="5" width="4" height="14"></rect>';
+            const svgLoading = `<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="31.4 31.4"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite"/></circle>`;
+
+            let playlistData=[
+                { name: "風の住む街 (风居住的街道)", url: "風の住む街.mp3" },
+                { name: "Lanterns - Xomu", url: "Lanterns - Xomu.mp3" },
+                { name: "Horizon - Janji", url: "Horizon - Janji.mp3" },
+                { name: "卡农 (卡农钢琴小提琴版) - dylanf", url: "卡农 (卡农钢琴小提琴版) - dylanf.mp3" },
+                { name: "周深 - 小美满", url: "周深 - 小美满.mp3" },
+                { name: "蝴蝶 - 陶喆", url: "蝴蝶 - 陶喆.mp3" },
+                { name: "Fading Light- Ulaa", url: "Fading Light- Ulaa.mp3" },
+                { name: "歩いても 歩いても (步履不停) - GONTITI", url: "歩いても 歩いても (步履不停) - GONTITI.mp3" },
+                { name: "We Are the World", url: "We Are the World -.mp3" },
+                { name: "Special Night - 韦礼安", url: "Special Night - 韦礼安.mp3" }
+            ], currentIdx=0;
+
+            function fmtTime(s){if(!isFinite(s))return"00:00";const m=Math.floor(s/60).toString().padStart(2,'0'),ss=Math.floor(s%60).toString().padStart(2,'0');return`${m}:${ss}`;}
+            function renderPlaylist(){playlistUI.innerHTML='';if(playlistData.length===0){playlistUI.innerHTML='<div class="empty-text">列表空空如也</div>';return;}playlistData.forEach((item,idx)=>{const li=document.createElement('li');li.className='track-item'+(idx===currentIdx?' active':'');li.innerHTML=`<span class="track-name">${item.name}</span><span class="delete-btn" title="删除"><svg viewBox="0 0 24 24" style="width:16px;height:16px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>`;li.querySelector('.track-name').addEventListener('click',()=>playTrack(idx));li.querySelector('.delete-btn').addEventListener('click',(e)=>{e.stopPropagation();deleteTrack(idx);});playlistUI.appendChild(li);});}
+            
+            document.getElementById('audio-upload').addEventListener('change',(e)=>{const files=Array.from(e.target.files);if(!files.length)return;files.forEach(f=>playlistData.push({name:f.name.replace(/\.[^/.]+$/,""),url:URL.createObjectURL(f)}));renderPlaylist();if(currentIdx===-1)playTrack(0);});
+            
+            function triggerPlaybackSequence() {
+                if (vibeCharacteristic || document.getElementById('manual-serial-area').style.display !== 'none') {
+                    iconPlayState.innerHTML = svgLoading;
+                    isPrefilling = true;
+                    prefillPacketsSent = 0;
+                    hapticSendIndex = Math.floor(audio.currentTime * 125);
+                    rxBuffer = new Uint8Array(0); // 发起连接时清空旧水池
+                    sendBleCmd(0x04, [0x00]); 
+                } else {
+                    audio.muted = false;
+                    let p = audio.play();
+                    if(p!==undefined) p.catch(()=>{});
+                    iconPlayState.innerHTML = svgPause;
+                }
+            }
+
+            function playTrack(idx){
+                if(idx<0||idx>=playlistData.length)return;
+                currentIdx=idx; audio.src=playlistData[idx].url; trackTitle.textContent=playlistData[idx].name;
+                
+                // 黑客级秒播秒停解锁
+                audio.muted = true;
+                let p = audio.play();
+                if (p !== undefined) {
+                    p.then(() => {
+                        audio.pause(); audio.muted = false; 
+                        iconPlayState.innerHTML = svgLoading; renderPlaylist();
+                        processTrackOffline(playlistData[idx].url).then(() => {
+                            initAudioEngine();
+                            triggerPlaybackSequence(); 
+                        });
+                    }).catch(e => {
+                        audio.muted = false; initAudioEngine(); triggerPlaybackSequence();
+                    });
+                }
+            }
+            
+            function deleteTrack(idx){ 
+                if (playlistData[idx].url.startsWith('blob:')) URL.revokeObjectURL(playlistData[idx].url); 
+                playlistData.splice(idx,1);
+                if(idx===currentIdx){
+                    if(playlistData.length>0) playTrack(idx%playlistData.length);
+                    else{audio.pause();audio.src='';trackTitle.textContent="Auralis - 尚未连接音频";iconPlayState.innerHTML=svgPlay;currentIdx=-1; fullTrackAmplitudes=new Uint8Array(0);}
+                }else if(idx<currentIdx){ currentIdx--; }
+                renderPlaylist();
+            }
+            
+            btnPlay.addEventListener('click',()=>{
+                if(!playlistData.length)return;
+                if(audio.paused){
+                    audio.muted = true;
+                    let p = audio.play();
+                    if (p !== undefined) {
+                        p.then(() => {
+                            audio.pause(); audio.muted = false;
+                            initAudioEngine(); triggerPlaybackSequence();
+                        }).catch(e => {
+                            audio.muted = false; initAudioEngine(); triggerPlaybackSequence();
+                        });
+                    }
+                }else{
+                    audio.pause(); iconPlayState.innerHTML=svgPlay; iconPlayState.style.marginLeft='2px';
+                    
+                    if (isSimulated || vibeCharacteristic) {sendBleCmd(0x06, [0x01]); }
+                }
+            });
+
+            document.getElementById('btn-prev').addEventListener('click',()=>{if(playlistData.length)playTrack((currentIdx-1+playlistData.length)%playlistData.length);});document.getElementById('btn-next').addEventListener('click',()=>{if(playlistData.length)playTrack((currentIdx+1)%playlistData.length);});
+            
+            audio.addEventListener('timeupdate',()=>{
+                if (isPrefilling) return; 
+                tCurr.textContent=fmtTime(audio.currentTime);if(audio.duration){let pct=(audio.currentTime/audio.duration)*100;progInput.value=pct;progFill.style.width=pct+'%';}
+            });
+            audio.addEventListener('loadedmetadata',()=>{tTotal.textContent=fmtTime(audio.duration);});audio.addEventListener('ended',()=>{
+                audio.paused = true;
+                    iconPlayState.innerHTML = svgPlay;
+            });
+            
+            progInput.addEventListener('input',e=>{if(audio.duration)audio.currentTime=(e.target.value/100)*audio.duration;progFill.style.width=e.target.value+'%';});
+            
+            audio.addEventListener('seeked', () => {
+                console.log(`用户跳转到 ${audio.currentTime.toFixed(2)} 秒`);
+                if (!audio.paused && (vibeCharacteristic || document.getElementById('manual-serial-area').style.display !== 'none')) {
+                    audio.pause(); 
+                    console.log("用户点击了暂停，发送振动停止指令...");
+                    sendBleCmd(0x06, [0x01]); 
+                    setTimeout(() => triggerPlaybackSequence(), 100); 
+                    //计算当前的时间对应的振动数据索引
+                    hapticSendIndex = Math.floor(audio.currentTime * 125);
+                    sendBleCmd(0x06, [0x00]); 
+                    setTimeout(() => triggerPlaybackSequence(), 100);   
+                }
+            });
+            // audio.addEventListener('ended', () => {
+
+            //      // sendBleCmd(0x06, [0x01]); 
+            //      // setTimeout(() => triggerPlaybackSequence(), 100); 
+               
+            // });
+            vBar.style.background=`linear-gradient(to right, var(--text-main) 80%, var(--line-base) 80%)`;vBar.addEventListener('input',e=>{audio.volume=e.target.value;vBar.style.background=`linear-gradient(to right, var(--text-main) ${e.target.value*100}%, var(--line-base) ${e.target.value*100}%)`;});
+
+            renderPlaylist();
+            if (playlistData.length > 0) { 
+                audio.src = playlistData[0].url; trackTitle.textContent = playlistData[0].name; 
+                processTrackOffline(playlistData[0].url);
+            }
+
+        
+
+            
+            btnConnectBT.addEventListener('click', async () => {
+                if (document.getElementById('manual-serial-area').style.display !== 'none') btnSimulateBT.click(); 
+                if (bleDevice && bleDevice.gatt.connected) { bleDevice.gatt.disconnect(); return; }
+                try {
+                    btStatusEl.textContent = "正在请求设备权限..."; btStatusEl.style.color = "var(--text-sub)";
+                    bleDevice = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [BT_SERVICE_UUID] });
+                    const server = await bleDevice.gatt.connect(); const service = await server.getPrimaryService(BT_SERVICE_UUID);
+                    vibeCharacteristic = await service.getCharacteristic(BT_CHARACTERISTIC_UUID);
+                    
+                    if (vibeCharacteristic.properties.notify || vibeCharacteristic.properties.indicate) {
+                        await vibeCharacteristic.startNotifications();
+                        vibeCharacteristic.addEventListener('characteristicvaluechanged', handleNotifications);
+                    }
+
+                    btStatusEl.textContent = `已连接真实手环: ${bleDevice.name}`; btStatusEl.style.color = "var(--accent)";
+                    btnConnectBT.textContent = "断开硬件手环"; btnConnectBT.style.borderColor = "var(--danger)"; btnConnectBT.style.color = "var(--danger)";
+                    connectionPulseAnim = 1.0;
+                    
+                    if (!audio.paused) triggerPlaybackSequence();
+
+                    bleDevice.addEventListener('gattserverdisconnected', () => {
+                        vibeCharacteristic = null; btStatusEl.textContent = "真实手环已断开"; btStatusEl.style.color = "var(--text-sub)";
+                        btnConnectBT.textContent = "连接硬件手环"; btnConnectBT.style.borderColor = "var(--text-main)"; btnConnectBT.style.color = "var(--text-main)";
+                        updateVibeMonitor(0, 0); 
+                    });
+                } catch (error) { btStatusEl.textContent = "连接失败: " + error.message; btStatusEl.style.color = "var(--danger)"; }
+            });
+
+            btnSimulateBT.addEventListener('click', () => {
+                if (document.getElementById('manual-serial-area').style.display !== 'none') {
+                    isSimulated = false; updateVibeMonitor("STOP", "0");
+                    btStatusEl.textContent = "已关闭串口联调，等待连接"; btStatusEl.style.color = "var(--text-sub)";
+                    btnSimulateBT.textContent = "模拟联调测试"; btnSimulateBT.style.borderColor = "var(--accent)"; btnSimulateBT.style.color = "var(--accent)";
+                    if(hexLogContainer) hexLogContainer.innerHTML = '<div style="opacity: 0.5;">已关闭...</div>';
+                    document.getElementById('manual-serial-area').style.display = 'none';
+                } else {
+                    if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+                    isSimulated = false; 
+                    btStatusEl.textContent = "已开启手动 HEX 状态机调试！"; btStatusEl.style.color = "var(--accent)";
+                    btnSimulateBT.textContent = "关闭模拟"; btnSimulateBT.style.borderColor = "var(--danger)"; btnSimulateBT.style.color = "var(--danger)";
+                    connectionPulseAnim = 1.0;
+                    
+                    document.getElementById('manual-serial-area').style.display = 'flex';
+                    if(hexLogContainer) hexLogContainer.innerHTML = '';
+                    
+                    if (!audio.paused) {
+                        audio.pause();
+                        triggerPlaybackSequence(); 
+                    }
+                }
+            });
+
+            let scene, camera, renderer, bgParticles, particleSystem, particleGeo, particleMat;
+            const PT_COUNT = 120000; const shapeDatas = {}; let currentPositions = new Float32Array(PT_COUNT * 3); let cameraZ = 28; 
+            function createRetinaSafeTexture() { const c = document.createElement('canvas'), ctx = c.getContext('2d'); c.width = 64; c.height = 64; const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255, 255, 255, 1)'); g.addColorStop(0.3, 'rgba(255, 255, 255, 0.8)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
+            function createSharpBgTexture() { const c = document.createElement('canvas'), ctx = c.getContext('2d'); c.width=64;c.height=64; const g = ctx.createRadialGradient(32,32,0,32,32,30); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.5,'rgba(255,255,255,0.8)'); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); }
+            let sIdx = 0; function rIdx() { sIdx = 0; } function aPt(arr, x, y, z) { if(sIdx < PT_COUNT * 3) { arr[sIdx++] = x; arr[sIdx++] = y; arr[sIdx++] = z; }}
+            function fBx(arr, c, x, y, z, w, h, d) { for(let i=0; i<c; i++) aPt(arr, x+(Math.random()-0.5)*w, y+(Math.random()-0.5)*h, z+(Math.random()-0.5)*d); }
+            function fSp(arr, c, cx, cy, cz, rad, flat=1) { for(let i=0; i<c; i++) { let x,y,z,len; do { x=Math.random()*2-1; y=Math.random()*2-1; z=Math.random()*2-1; len=x*x+y*y+z*z; } while(len>1); aPt(arr, cx+x*rad, cy+y*rad, cz+z*rad*flat); }}
+            function genSingleNote() { const arr=new Float32Array(PT_COUNT*3);rIdx();fSp(arr,PT_COUNT*0.3,-5,-6,0,4.5,0.6);fBx(arr,PT_COUNT*0.4,-2,0,0,1.5,15,1.5);for(let i=0;i<PT_COUNT*0.3;i++){let t=Math.random(),sx=-2,sy=7.5,cx=6,cy=6,ex=4,ey=-3;let bx=(1-t)*(1-t)*sx+2*(1-t)*t*cx+t*t*ex;let by=(1-t)*(1-t)*sy+2*(1-t)*t*cy+t*t*ey;aPt(arr,bx+(Math.random()-0.5)*(3-2*t),by+(Math.random()-0.5)*2,(Math.random()-0.5)*1.5);}return arr;}
+            function genDoubleNote() { const arr=new Float32Array(PT_COUNT*3);rIdx();fSp(arr,PT_COUNT*0.2,-7,-6,0,4,0.6);fSp(arr,PT_COUNT*0.2,7,-6,0,4,0.6);fBx(arr,PT_COUNT*0.15,-4.4,1,0,1.5,15,1.5);fBx(arr,PT_COUNT*0.15,9.6,1,0,1.5,15,1.5);fBx(arr,PT_COUNT*0.15,2.6,8.5,0,15.5,2,1.5);fBx(arr,PT_COUNT*0.15,2.6,4.5,0,15.5,2,1.5);return arr;}
+            function genGuitar() { const arr=new Float32Array(PT_COUNT*3);rIdx();fSp(arr,PT_COUNT*0.3,0,-5,0,6,0.3);fSp(arr,PT_COUNT*0.2,0,2,0,4.5,0.3);fBx(arr,PT_COUNT*0.3,0,9,0,2,12,0.8);fBx(arr,PT_COUNT*0.2,0,16,0,3,4,1);return arr;}
+            function genWave() { const arr=new Float32Array(PT_COUNT*3);rIdx();for(let i=0;i<PT_COUNT;i++){let x=(Math.random()-0.5)*24,z=(Math.random()-0.5)*24;let y=Math.sin(x*0.5)*3+Math.cos(z*0.5)*3+Math.sin(Math.sqrt(x*x+z*z)*0.8)*2;aPt(arr,x,y+(Math.random()-0.5)*0.5,z);}return arr;}
+            function genMountain() { const arr=new Float32Array(PT_COUNT*3);rIdx();for(let i=0;i<PT_COUNT;i++){let x=(Math.random()-0.5)*26,z=(Math.random()-0.5)*26,r2=x*x+z*z;let y=12*Math.exp(-r2/40)+4*Math.exp(-((x-6)*(x-6)+(z-6)*(z-6))/20)+3*Math.exp(-((x+8)*(x+8)+(z+2)*(z+2))/15)-5;if(y<-4)y=-4+(Math.random()-0.5)*0.5;aPt(arr,x,y+(Math.random()-0.5)*0.5,z);}return arr;}
+            function genLorenz() { const arr=new Float32Array(PT_COUNT*3);rIdx();let x=0.1,y=0,z=0,dt=0.005;for(let i=0;i<PT_COUNT;i++){let dx=10*(y-x),dy=x*(28-z)-y,dz=x*y-(8/3)*z;x+=dx*dt;y+=dy*dt;z+=dz*dt;aPt(arr,x*0.5+(Math.random()-0.5)*0.3,(z-25)*0.5+(Math.random()-0.5)*0.3,y*0.5+(Math.random()-0.5)*0.3);}return arr;}
+            function genMobius() { const arr=new Float32Array(PT_COUNT*3);rIdx();for(let i=0;i<PT_COUNT;i++){let u=Math.random()*Math.PI*2,v=(Math.random()-0.5)*6,r=8;aPt(arr,(r+v*Math.cos(u/2))*Math.cos(u)+(Math.random()-0.5)*0.3,v*Math.sin(u/2)*2+(Math.random()-0.5)*0.3,(r+v*Math.cos(u/2))*Math.sin(u)+(Math.random()-0.5)*0.3);}return arr;}
+            function genHeart() { const arr=new Float32Array(PT_COUNT*3);rIdx();for(let i=0;i<PT_COUNT;i++){let t=Math.random()*Math.PI*2;let cx=16*Math.pow(Math.sin(t),3)*0.4;let cy=(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*0.4;let z=(Math.random()-0.5)*(1-Math.abs(cx)/6.4)*6;aPt(arr,cx+(Math.random()-0.5)*0.3,cy+(Math.random()-0.5)*0.3,z);}return arr;}
+            function genSpiral() { const arr = new Float32Array(PT_COUNT*3); rIdx(); const tiltX = Math.PI / 3.5; for(let i=0; i<PT_COUNT; i++) { let arm = Math.random() > 0.5 ? 0 : Math.PI; let t = Math.pow(Math.random(), 0.6) * Math.PI * 7; let r = 1.6 * t; let thickness = Math.exp(-r / 3) * 4.0 + 0.4; let spread = Math.exp(-r / 5) * 1.5 + r * 0.15; let nx = (Math.random()-0.5) * spread; let nz = (Math.random()-0.5) * spread; let ny = (Math.random()-0.5) * thickness; let bx = r * Math.cos(t + arm) + nx; let bz = r * Math.sin(t + arm) + nz; let by = ny; let x = bx; let y = by * Math.cos(tiltX) - bz * Math.sin(tiltX); let z = by * Math.sin(tiltX) + bz * Math.cos(tiltX); aPt(arr, x, y, z); } return arr; }
+            function genCube() { const arr=new Float32Array(PT_COUNT*3);rIdx();const s=7;for(let i=0;i<PT_COUNT;i++){let f=Math.floor(Math.random()*6),u=(Math.random()-0.5)*s*2,v=(Math.random()-0.5)*s*2;if(f===0)aPt(arr,s,u,v);else if(f===1)aPt(arr,-s,u,v);else if(f===2)aPt(arr,u,s,v);else if(f===3)aPt(arr,u,-s,v);else if(f===4)aPt(arr,u,v,s);else aPt(arr,u,v,-s);}return arr;}
+            function genPyramid() { const arr=new Float32Array(PT_COUNT*3);rIdx();const v0=[0,8,0],v1=[-7,-4,4],v2=[7,-4,4],v3=[0,-4,-8];const faces=[[v0,v1,v2],[v0,v2,v3],[v0,v3,v1],[v1,v2,v3]];for(let i=0;i<PT_COUNT;i++){let f=faces[Math.floor(Math.random()*4)],u=Math.random(),v=Math.random();if(u+v>1){u=1-u;v=1-v;}let w=1-u-v;aPt(arr,u*f[0][0]+v*f[1][0]+w*f[2][0],u*f[0][1]+v*f[1][1]+w*f[2][1],u*f[0][2]+v*f[1][2]+w*f[2][2]);}return arr;}
+            function genSphereGeo() { const arr=new Float32Array(PT_COUNT*3);rIdx();for(let i=0;i<PT_COUNT;i++){let r=8.5,t=Math.random()*Math.PI*2,p=Math.acos(2*Math.random()-1);aPt(arr,r*Math.sin(p)*Math.cos(t)+(Math.random()-0.5)*0.5,r*Math.sin(p)*Math.sin(t)+(Math.random()-0.5)*0.5,r*Math.cos(p)+(Math.random()-0.5)*0.5);}return arr;}
+
+            function genBaoxiang() {
+                const arr = new Float32Array(PT_COUNT * 3); rIdx(); let S = 0.75; 
+                function addSymmetricPath(t_start, t_end, count, symmetry, pathFunc) {
+                    let ptsPerSym = Math.floor(count / symmetry);
+                    for (let s = 0; s < symmetry; s++) {
+                        let angleOffset = s * (Math.PI * 2 / symmetry); let cosA = Math.cos(angleOffset); let sinA = Math.sin(angleOffset);
+                        for (let i = 0; i < ptsPerSym; i++) {
+                            let t = t_start + Math.random() * (t_end - t_start); let pt = pathFunc(t); let x = pt.x, y = pt.y, z = pt.z || 0;
+                            let rx = x * cosA - y * sinA; let ry = x * sinA + y * cosA;
+                            rx += (Math.random() - 0.5) * 0.15; ry += (Math.random() - 0.5) * 0.15; let rz = z + (Math.random() - 0.5) * 0.15;
+                            aPt(arr, rx, ry, rz);
+                        }
+                    }
+                }
+                addSymmetricPath(0, Math.PI*2, 2500, 1, t => ({x: S*1.2*Math.cos(t), y: S*1.2*Math.sin(t), z: S*3.0}));
+                addSymmetricPath(0, Math.PI*2, 11000, 8, t => ({x: S*(2.5 + 1.0*Math.cos(t)), y: S*1.0*Math.sin(t), z: S*2.5}));
+                addSymmetricPath(0, Math.PI*2, 14000, 1, t => { let r = 4.0 - 0.7 * Math.cos(8*t); return {x: S*r*Math.cos(t), y: S*r*Math.sin(t), z: S*1.8}; });
+                addSymmetricPath(0, Math.PI*2, 15000, 1, t => { let r = 5.2 + 0.3 * Math.cos(16*t); return {x: S*r*Math.cos(t), y: S*r*Math.sin(t), z: S*1.3}; });
+                addSymmetricPath(0, Math.PI*2, 11000, 16, t => ({x: S*(6.2 + 0.7*Math.cos(t)), y: S*0.7*Math.sin(t), z: S*0.8}));
+                addSymmetricPath(0, Math.PI*2, 4500, 16, t => ({x: S*(6.2 + 0.2*Math.cos(t)), y: S*0.2*Math.sin(t), z: S*0.8}));
+                addSymmetricPath(0, Math.PI*2, 20000, 1, t => { let r = 7.5 + 2.8 * Math.pow(Math.abs(Math.cos(4*t)), 1.5); return {x: S*r*Math.cos(t), y: S*r*Math.sin(t), z: 0.0}; });
+                addSymmetricPath(0, Math.PI*2, 15000, 1, t => { let r = 6.8 + 2.2 * Math.pow(Math.abs(Math.cos(4*t)), 1.5); return {x: S*r*Math.cos(t), y: S*r*Math.sin(t), z: S*0.3}; });
+                addSymmetricPath(-1, 1, 10000, 4, t => { let absT = Math.abs(t); let x = 10.0 + 7.5 * absT; let y = 3.0 * Math.sign(t) * (1 - absT) * Math.pow(absT, 0.3); return {x: S*x, y: S*y, z: S*-1.0}; });
+                addSymmetricPath(-1, 1, 6000, 4, t => { let absT = Math.abs(t); let x = 11.0 + 4.5 * absT; let y = 1.2 * Math.sign(t) * (1 - absT); return {x: S*x, y: S*y, z: S*-0.5}; });
+                let cos45 = Math.cos(Math.PI/4), sin45 = Math.sin(Math.PI/4);
+                addSymmetricPath(-1, 1, 9000, 4, t => { let absT = Math.abs(t); let r = 9.5 + 4.5 * absT; let w = 2.5 * Math.sign(t) * Math.sin(absT * Math.PI); let rx = r * cos45 - w * sin45; let ry = r * sin45 + w * cos45; return {x: S*rx, y: S*ry, z: S*-1.5}; });
+                let remaining = PT_COUNT - (sIdx / 3);
+                if (remaining > 0) { for (let i = 0; i < remaining; i++) { let r = Math.random() * 4.0; let a = Math.random() * Math.PI * 2; aPt(arr, S*r*Math.cos(a), S*r*Math.sin(a), S*3.0 * Math.random()); } }
+                return arr;
+            }
+
+            shapeDatas['culture_baoxiang'] = genBaoxiang(); shapeDatas['note_single'] = genSingleNote(); shapeDatas['note_double'] = genDoubleNote(); 
+            shapeDatas['inst_guitar'] = genGuitar(); shapeDatas['nature_wave'] = genWave(); shapeDatas['nature_mountain'] = genMountain();
+            shapeDatas['math_lorenz'] = genLorenz(); shapeDatas['math_mobius'] = genMobius(); shapeDatas['math_heart'] = genHeart(); 
+            shapeDatas['math_spiral'] = genSpiral(); shapeDatas['geo_cube'] = genCube(); shapeDatas['geo_pyramid'] = genPyramid(); shapeDatas['geo_sphere'] = genSphereGeo();
+            let shapeKeys = Object.keys(shapeDatas);
+
+            scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xfaf8f0, 0.008); 
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000); camera.position.z = 28;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(window.innerWidth, window.innerHeight); document.body.appendChild(renderer.domElement);
+            
+            const texSharp = createSharpBgTexture(); const texSafeLuminous = createRetinaSafeTexture();
+            const BG_C = 50000; const bgG = new THREE.BufferGeometry(); const bgP = new Float32Array(BG_C * 3);
+            for(let i=0; i<BG_C*3; i+=3) { let r = Math.random() > 0.5 ? 20 + Math.random() * 80 : 100 + Math.random() * 200; let t=Math.random()*Math.PI*2, p=Math.acos(2*Math.random()-1); bgP[i]=r*Math.sin(p)*Math.cos(t); bgP[i+1]=r*Math.sin(p)*Math.sin(t)*(0.8+Math.random()*0.2); bgP[i+2]=r*Math.cos(p); }
+            bgG.setAttribute('position', new THREE.BufferAttribute(bgP, 3));
+            bgParticles = new THREE.Points(bgG, new THREE.PointsMaterial({ color: 0x8DB654, size: 0.06, map: texSharp, transparent: true, opacity: 0.6, blending: THREE.NormalBlending, depthWrite: false }));
+            scene.add(bgParticles);
+            
+            currentPositions.set(shapeDatas['geo_sphere']);
+            particleGeo = new THREE.BufferGeometry(); particleGeo.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+            const particleColors = new Float32Array(PT_COUNT * 3); particleGeo.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+            particleMat = new THREE.PointsMaterial({ size: 0.05, map: texSafeLuminous, transparent: true, opacity: 0.9, blending: THREE.NormalBlending, depthWrite: false, vertexColors: true });
+            particleSystem = new THREE.Points(particleGeo, particleMat); scene.add(particleSystem);
+
+            renderer.domElement.addEventListener('wheel', e => { e.preventDefault(); camera.position.z += e.deltaY * 0.05; camera.position.z = Math.max(5, Math.min(camera.position.z, 150)); });
+            renderer.domElement.addEventListener('click', () => { document.body.classList.remove('ui-hidden'); });
+            let isDragging = false; let previousMousePosition = { x: 0, y: 0 };
+            renderer.domElement.addEventListener('mousedown', (e) => { isDragging = true; previousMousePosition = { x: e.clientX, y: e.clientY }; });
+            renderer.domElement.addEventListener('mousemove', (e) => {
+                if (!isDragging || !particleSystem) return;
+                const deltaMove = { x: e.clientX - previousMousePosition.x, y: e.clientY - previousMousePosition.y };
+                particleSystem.rotation.y += deltaMove.x * 0.005; particleSystem.rotation.x += deltaMove.y * 0.005; 
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+            renderer.domElement.addEventListener('mouseup', () => isDragging = false); renderer.domElement.addEventListener('mouseleave', () => isDragging = false);
+
+            let currentShapeKey = 'geo_sphere', targetShapeKey = 'geo_sphere'; 
+            let morphProgress = 1.0, lastTime = 0, isAutoMorph = false;
+            const btnAutoMorph = document.getElementById('btn-auto-morph'), uiShapeName = document.getElementById('shape-name-display'); 
+            btnAutoMorph.addEventListener('click', () => { isAutoMorph = !isAutoMorph; if(isAutoMorph) { btnAutoMorph.classList.remove('off'); btnAutoMorph.innerHTML = '<span>自动随机流转形态</span><svg viewBox="0 0 24 24" style="width:16px;height:16px;"><polyline points="20 6 9 17 4 12"></polyline></svg>'; } else { btnAutoMorph.classList.add('off'); btnAutoMorph.innerHTML = '<span>自动随机流转形态</span><span style="font-size:12px;">已关闭</span>'; }});
+            document.querySelectorAll('.shape-btn').forEach(btn => { btn.addEventListener('click', (e) => { targetShapeKey = e.target.dataset.shape; morphProgress = 0.0; document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active')); e.target.classList.add('active'); if(uiShapeName) uiShapeName.textContent = e.target.textContent; isAutoMorph = false; btnAutoMorph.classList.add('off'); btnAutoMorph.innerHTML = '<span>自动随机流转形态</span><span style="font-size:12px;">已关闭</span>'; });});
+
+            let audioContext, analyser, dataArray;
+            function initAudioEngine() { if(audioContext) return; audioContext = new (window.AudioContext || window.webkitAudioContext)(); analyser = audioContext.createAnalyser(); analyser.fftSize = 512; const source = audioContext.createMediaElementSource(audio); source.connect(analyser); analyser.connect(audioContext.destination); dataArray = new Uint8Array(analyser.frequencyBinCount); if(audioContext.state === 'suspended') audioContext.resume(); }
+
+            let lastBass = 0, explosionDecay = 0;
+            const tempColor = new THREE.Color(); 
+
+            function animate() {
+                requestAnimationFrame(animate); if (!particleSystem) return;
+                let time = Date.now()*0.001; 
+                bgParticles.rotation.y = time*0.002*ctrlData.speed; 
+                
+                if(isAutoMorph && time - lastTime > 10) { 
+                    currentShapeKey = targetShapeKey; let nextIdx = Math.floor(Math.random() * shapeKeys.length);
+                    if(shapeKeys[nextIdx] === targetShapeKey) nextIdx = (nextIdx + 1) % shapeKeys.length;
+                    targetShapeKey = shapeKeys[nextIdx]; morphProgress = 0.0; lastTime = time;
+                    const targetBtn = document.querySelector(`.shape-btn[data-shape="${targetShapeKey}"]`);
+                    if(targetBtn) { document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active')); targetBtn.classList.add('active'); if(uiShapeName) uiShapeName.textContent = targetBtn.textContent; }
+                }
+
+                let bass=0, mid=0, high=0, volume=0, centroid=0;
+                let currentScale = 1.0; let targetShapeY = 0; 
+                
+                if (analyser && (!audio.paused || isPrefilling)) { 
+                    analyser.getByteFrequencyData(dataArray); 
+                    let weightSum = 0;
+                    for(let i=0; i<dataArray.length; i++) {
+                        let val = dataArray[i]; volume += val; centroid += val * i; weightSum += val;
+                        if(i < 10) bass += val; else if(i < 60) mid += val; else high += val;
+                    }
+                    volume /= dataArray.length; centroid = weightSum === 0 ? 0 : centroid / weightSum; 
+                    bass /= 10; mid /= 50; high /= (dataArray.length - 60);
+
+                    let pitchNorm = centroid / 100; globalPitchHue += (pitchNorm - globalPitchHue) * 0.05; 
+                    if (volume > 5) { targetShapeY = (centroid - 50) * 0.05; targetShapeY = Math.max(-3.0, Math.min(3.0, targetShapeY)); }
+                    if (bass > lastBass + 10 && bass > 180) { explosionDecay = 1.0; }
+                    lastBass = bass; explosionDecay *= 0.92; 
+                } else { explosionDecay *= 0.9; }
+
+                let volumeNorm = volume / 255;
+                colorFlowTime += 0.005 + volumeNorm * 0.02;
+
+                if (!audio.paused) {
+                    let playIndex = Math.floor(audio.currentTime * 125);
+                    let currentAmp = fullTrackAmplitudes[playIndex] || 0;
+
+                    if (ampCtx && volumeNorm > 0.01) {
+                        ampHistory.push(currentAmp); ampHistory.shift();
+                        ampCtx.clearRect(0, 0, ampCanvas.width, ampCanvas.height);
+                        let barW = ampCanvas.width / ampHistory.length;
+                        
+                        for(let i = 0; i < ampHistory.length; i++) {
+                            let h = (ampHistory[i] / 127) * ampCanvas.height;
+                            let alpha = 0.3 + (ampHistory[i] / 127) * 0.7;
+                            ampCtx.fillStyle = `rgba(141, 182, 84, ${alpha})`; 
+                            ampCtx.fillRect(i * barW, ampCanvas.height - h, barW - 1, h);
+                        }
+                        if (ampMonitorVal) ampMonitorVal.textContent = currentAmp;
+                    }
+                } else {
+                    if (ampCtx && !isPrefilling) {
+                        ampHistory.push(0); ampHistory.shift();
+                        ampCtx.clearRect(0, 0, ampCanvas.width, ampCanvas.height);
+                        if (ampMonitorVal) ampMonitorVal.textContent = "0";
+                    }
+                }
+
+                let isBeatDrop = (explosionDecay > 0.8 && bass > 160); 
+
+                if ((time - lastPaletteChangeTime > 12 && isBeatDrop) || (time - lastPaletteChangeTime > 25)) {
+                    lastPaletteChangeTime = time;
+                    currentPaletteIndex = nextPaletteIndex;
+                    if (isBeatDrop || bass > high * 1.5) { nextPaletteIndex = warmPalettes[Math.floor(Math.random() * warmPalettes.length)]; } 
+                    else if (high > bass * 1.2 || volume < 80) { nextPaletteIndex = coolPalettes[Math.floor(Math.random() * coolPalettes.length)]; } 
+                    else { nextPaletteIndex = allPalettes[Math.floor(Math.random() * allPalettes.length)]; }
+                    if (nextPaletteIndex === currentPaletteIndex) { nextPaletteIndex = (nextPaletteIndex + 1) % diffusionPalettes.length; }
+                    paletteLerpFactor = 0;
+                }
+                
+                if (paletteLerpFactor < 1.0) paletteLerpFactor += 0.002 * ctrlData.speed;
+
+                const currentPalette = diffusionPalettes[currentPaletteIndex]; const nextPalette = diffusionPalettes[nextPaletteIndex]; const blendedPaletteHSL = [];
+                for(let j=0; j<4; j++) {
+                    let c1 = {h:0, s:0, l:0}, c2 = {h:0, s:0, l:0};
+                    currentPalette[j].getHSL(c1); nextPalette[j].getHSL(c2);
+                    let dh = c2.h - c1.h; if (dh > 0.5) dh -= 1.0; else if (dh < -0.5) dh += 1.0;
+                    let h = (c1.h + dh * paletteLerpFactor) % 1.0; if (h < 0) h += 1.0;
+                    let s = c1.s + (c2.s - c1.s) * paletteLerpFactor; let l = c1.l + (c2.l - c1.l) * paletteLerpFactor;
+                    blendedPaletteHSL.push({h: h, s: s, l: l});
+                }
+
+                const pos = particleGeo.attributes.position.array; const colors = particleGeo.attributes.color.array;
+
+                if (analyser && (!audio.paused || isPrefilling) && volumeNorm > 0.01) { 
+                    bgParticles.material.color.setHSL((globalPitchHue * 0.8) % 1.0, 0.8, 0.45); 
+                    bgParticles.material.opacity = 0.5 + (high / 255) * 0.4; 
+                    bgParticles.material.size = 0.06 + (high / 255) * 0.04; 
+                    
+                    currentScale = 1.0 + volumeNorm * 0.3;
+                    particleMat.opacity = 0.85 + volumeNorm * 0.15;
+                    if(!isDragging) particleSystem.rotation.y += (0.00075 + bass/20000) * ctrlData.speed; 
+                } else { 
+                    bgParticles.material.color.setHex(0x8DB654); bgParticles.material.opacity = 0.6; bgParticles.material.size = 0.06;
+                    particleMat.opacity = 0.95; currentScale = 1.0; targetShapeY = 0; 
+                    if(!isDragging) particleSystem.rotation.y += 0.00075 * ctrlData.speed; 
+                }
+                
+                currentShapeY += (targetShapeY - currentShapeY) * 0.08; particleSystem.position.y = currentShapeY;
+
+                let btScaleOffset = 0;
+                if (connectionPulseAnim > 0.001) { btScaleOffset = Math.sin((1 - connectionPulseAnim) * Math.PI * 12) * connectionPulseAnim * 0.5; connectionPulseAnim *= 0.93; } else { connectionPulseAnim = 0; }
+                let finalScale = (currentScale + btScaleOffset) * 2.0; particleSystem.scale.set(finalScale, finalScale, finalScale);
+
+                if(morphProgress < 1.0) morphProgress += 0.012 * ctrlData.speed; if(morphProgress > 1.0) morphProgress = 1.0;
+                const cArr=shapeDatas[currentShapeKey], tArr=shapeDatas[targetShapeKey];
+                
+                let midRipple = (mid / 255) * 2.0; let bassPush = (bass / 255) * ctrlData.beat * 1.5; let explPush = explosionDecay * 5.0 * ctrlData.beat;
+
+                for(let i=0; i<PT_COUNT; i++) { 
+                    let id=i*3;
+                    let bx=cArr[id]+(tArr[id]-cArr[id])*morphProgress, by=cArr[id+1]+(tArr[id+1]-cArr[id+1])*morphProgress, bz=cArr[id+2]+(tArr[id+2]-cArr[id+2])*morphProgress;
+                    let lenSq = bx*bx + by*by + bz*bz; let len = Math.sqrt(lenSq) || 1; let nx = bx/len, ny = by/len, nz = bz/len;
+
+                    if (morphProgress>=1.0 && (!audio.paused || isPrefilling) && volumeNorm > 0.01) { 
+                        let totalPush = explPush + bassPush; 
+                        if (midRipple > 0.05) totalPush += Math.sin(len * 3.0 - colorFlowTime * 10) * midRipple;
+                        let jitter = (high / 255) * 0.1; 
+                        bx += nx * totalPush + (Math.random()-0.5)*jitter; by += ny * totalPush + (Math.random()-0.5)*jitter; bz += nz * totalPush + (Math.random()-0.5)*jitter; 
+                    } 
+                    pos[id]=bx; pos[id+1]=by; pos[id+2]=bz; 
+                    
+                    let noise = (Math.sin(bx * 0.1 + colorFlowTime * 1.5) + Math.cos(by * 0.1 + colorFlowTime) + Math.sin(bz * 0.1)) * 0.5 + 0.5;
+                    noise = Math.max(0, Math.min(0.999, noise));
+
+                    if ((!audio.paused || isPrefilling) && volumeNorm > 0.01) {
+                        let baseHue = (globalPitchHue * 1.5 - colorFlowTime * 0.4) % 1.0; if (baseHue < 0) baseHue += 1.0;
+                        let h = (baseHue + noise * 0.3 + len * 0.01 + (high / 255) * 0.4) % 1.0; if (h < 0) h += 1.0;
+                        let s = 0.8 + (volumeNorm * 0.2);
+                        let l = 0.35 + (bass / 255) * 0.2 + (noise * 0.05); l = Math.min(0.6, Math.max(0.35, l));
+                        tempColor.setHSL(h, s, l);
+                    } else {
+                        let idx = Math.floor(noise * 3); let f = (noise * 3) - idx;
+                        let c1 = blendedPaletteHSL[idx]; let c2 = blendedPaletteHSL[idx+1] || blendedPaletteHSL[0];
+                        let dh = c2.h - c1.h; if (dh > 0.5) dh -= 1.0; else if (dh < -0.5) dh += 1.0;
+                        let h = (c1.h + dh * f) % 1.0; if (h < 0) h += 1.0;
+                        tempColor.setHSL(h, c1.s, c1.l);
+                    }
+                    colors[id] = tempColor.r; colors[id+1] = tempColor.g; colors[id+2] = tempColor.b;
+                }
+                
+                particleMat.size = 0.05 * (ctrlData.size / 1.5);
+                particleGeo.attributes.position.needsUpdate = true; particleGeo.attributes.color.needsUpdate = true;
+                renderer.render(scene, camera);
+            }
+            animate(); 
+            window.addEventListener('resize', () => { if(camera && renderer) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }});
+        }
+    </script>
+</body>
+</html>
